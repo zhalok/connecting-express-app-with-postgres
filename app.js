@@ -1,5 +1,5 @@
 const express = require("express")
-const { Client } = require("pg")
+const { Pool } = require("pg")
 const morgan = require("morgan")
 const { loggerMiddleware } = require("./middlewares")
 
@@ -11,7 +11,12 @@ const databaseConfig = {
   user: "postgres",
   password: "postgres",
   database: "postgres",
+  max: 20,
+  idleTimeoutMillis: 30000,
+  connectionTimeoutMillis: 2000,
 }
+
+const pool = new Pool(databaseConfig)
 
 
 const app = express()
@@ -22,11 +27,9 @@ app.use(loggerMiddleware())
 
 app.post("/v1/bookings", async (req, res) => {
   const { ticketId, userId } = req.body
-      const client = new Client(databaseConfig)
-
+  const client = await pool.connect()
 
   try {
-await client.connect()
     await client.query(`begin transaction isolation level serializable`)
     console.log(`started transaction for v1 booking`)
 
@@ -78,18 +81,16 @@ await client.connect()
     res.status(500).json({
       message: "something went wrong",
     })
-  }finally{
-    await client.end()
+  } finally {
+    client.release()
   }
 })
 
 app.post("/v2/bookings", async (req, res) => {
   const { ticketId, userId } = req.body
-      const client = new Client(databaseConfig)
-
+  const client = await pool.connect()
 
   try {
-    await client.connect()
     await client.query(`begin transaction isolation level serializable`)
     console.log("started transaction for v2 booking")
 
@@ -140,11 +141,20 @@ app.post("/v2/bookings", async (req, res) => {
     res.status(500).json({
       message: "something went wrong",
     })
-  }finally{
-    await client.end()
+  } finally {
+    client.release()
   }
 })
 
-  app.listen(port, () => {
-    console.log(`server 1 app listening on port ${port}`)
+const server = app.listen(port, () => {
+  console.log(`server 1 app listening on port ${port}`)
+})
+
+process.on("SIGINT", async () => {
+  console.log("Closing pool and server...")
+  server.close(async () => {
+    await pool.end()
+    console.log("Pool closed")
+    process.exit(0)
   })
+})
