@@ -13,7 +13,6 @@ const databaseConfig = {
   database: "postgres",
 }
 
-const client = new Client(databaseConfig)
 
 const app = express()
 
@@ -23,9 +22,11 @@ app.use(loggerMiddleware())
 
 app.post("/v1/bookings", async (req, res) => {
   const { ticketId, userId } = req.body
+      const client = new Client(databaseConfig)
+
 
   try {
-
+await client.connect()
     await client.query(`begin transaction isolation level serializable`)
     console.log(`started transaction for v1 booking`)
 
@@ -77,13 +78,18 @@ app.post("/v1/bookings", async (req, res) => {
     res.status(500).json({
       message: "something went wrong",
     })
+  }finally{
+    await client.end()
   }
 })
 
 app.post("/v2/bookings", async (req, res) => {
   const { ticketId, userId } = req.body
+      const client = new Client(databaseConfig)
+
 
   try {
+    await client.connect()
     await client.query(`begin transaction isolation level serializable`)
     console.log("started transaction for v2 booking")
 
@@ -134,12 +140,11 @@ app.post("/v2/bookings", async (req, res) => {
     res.status(500).json({
       message: "something went wrong",
     })
+  }finally{
+    await client.end()
   }
 })
 
-client.connect().then(() => {
-  console.log(`database connected! config: ${JSON.stringify(databaseConfig)}`)
   app.listen(port, () => {
     console.log(`server 1 app listening on port ${port}`)
   })
-})
